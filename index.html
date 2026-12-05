@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dublin Bike Share Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="panel">
+    <b>Bikes</b>
+    <label><input type="checkbox" id="bleeper" checked> <span class="dot bleeper"></span> Bleeper</label>
+    <label><input type="checkbox" id="moby" checked> <span class="dot moby"></span> Moby</label>
+    <label><input type="checkbox" id="dublinbikes" checked> <span class="dot dublinbikes"></span> DublinBikes</label>
+
+    <b>Zones</b>
+    <label><input type="checkbox" id="bleeper-zones"> Bleeper zones</label>
+    <label><input type="checkbox" id="moby-zones"> Moby zones</label>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
