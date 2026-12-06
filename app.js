@@ -70,18 +70,27 @@ function addZones(id, color) {
 
 // 3. Load the data
 async function getJSON(url) {
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
 
-// Load one service. If it fails, the others still load.
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Load one service. Try up to 3 times. If it fails, the others still load.
 async function loadOne(id, url) {
-  try {
-    const data = await getJSON(url);
-    map.getSource(id).setData(data);
-    document.getElementById(id + '-count').textContent = data.features.length;
-  } catch (error) {
-    console.error('Could not load ' + id, error);
+  const count = document.getElementById(id + '-count');
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const data = await getJSON(url);
+      map.getSource(id).setData(data);
+      count.textContent = data.features.length;
+      return;
+    } catch (error) {
+      console.error('Could not load ' + id + ', attempt ' + attempt, error);
+      if (attempt === 3) count.textContent = '⚠ ' + error.message;
+      else await wait(2000);
+    }
   }
 }
 
