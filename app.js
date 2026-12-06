@@ -48,6 +48,8 @@ function addPoints(id, color, size) {
     },
   });
   map.on('click', id, (e) => showPopup(id, e));
+  map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
 }
 
 // Zones: green/orange = you can ride and park, red = restricted
@@ -72,10 +74,24 @@ async function getJSON(url) {
   return response.json();
 }
 
+// Load one service. If it fails, the others still load.
+async function loadOne(id, url) {
+  try {
+    const data = await getJSON(url);
+    map.getSource(id).setData(data);
+    document.getElementById(id + '-count').textContent = data.features.length;
+  } catch (error) {
+    console.error('Could not load ' + id, error);
+  }
+}
+
 async function loadBikes() {
-  map.getSource('bleeper').setData(await getJSON(BLEEPER_BIKES));
-  map.getSource('moby').setData(await getJSON(MOBY_BIKES));
-  map.getSource('dublinbikes').setData(await getJSON(DUBLINBIKES_STATIONS));
+  await Promise.all([
+    loadOne('bleeper', BLEEPER_BIKES),
+    loadOne('moby', MOBY_BIKES),
+    loadOne('dublinbikes', DUBLINBIKES_STATIONS),
+  ]);
+  document.getElementById('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
 }
 
 async function loadZones(id, url) {

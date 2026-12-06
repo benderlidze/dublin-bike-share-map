@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Live map of Dublin bike share: Bleeper, Moby and DublinBikes">
   <title>Dublin Bike Share Map</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
@@ -12,13 +13,16 @@
 
   <div id="panel">
     <b>Bikes</b>
-    <label><input type="checkbox" id="bleeper" checked> <span class="dot bleeper"></span> Bleeper</label>
-    <label><input type="checkbox" id="moby" checked> <span class="dot moby"></span> Moby</label>
-    <label><input type="checkbox" id="dublinbikes" checked> <span class="dot dublinbikes"></span> DublinBikes</label>
+    <label><input type="checkbox" id="bleeper" checked> <span class="dot bleeper"></span> Bleeper <span class="count" id="bleeper-count"></span></label>
+    <label><input type="checkbox" id="moby" checked> <span class="dot moby"></span> Moby <span class="count" id="moby-count"></span></label>
+    <label><input type="checkbox" id="dublinbikes" checked> <span class="dot dublinbikes"></span> DublinBikes <span class="count" id="dublinbikes-count"></span></label>
 
     <b>Zones</b>
     <label><input type="checkbox" id="bleeper-zones"> Bleeper zones</label>
     <label><input type="checkbox" id="moby-zones"> Moby zones</label>
+    <div class="legend"><span class="box allowed"></span> Can park <span class="box restricted"></span> No parking / riding</div>
+
+    <div id="updated">Loading…</div>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
