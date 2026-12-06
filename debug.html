@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map diagnostics</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <style>
+    body { margin: 0; font-family: Menlo, Consolas, monospace; font-size: 12px; background: #111; color: #eee; }
+    #top { position: sticky; top: 0; background: #222; padding: 8px; display: flex; gap: 8px; align-items: center; }
+    #top b { font-family: Arial, sans-serif; font-size: 14px; flex: 1; }
+    button { font-size: 14px; padding: 6px 12px; }
+    #log { padding: 8px; white-space: pre-wrap; word-break: break-all; }
+    .ok { color: #4ade80; }
+    .err { color: #f87171; font-weight: bold; }
+    .info { color: #93c5fd; }
+    #map { height: 200px; margin: 8px; }
+  </style>
+</head>
+<body>
+  <div id="top"><b>Map diagnostics</b><button onclick="copyLog()">Copy log</button></div>
+  <div id="log"></div>
+  <div id="map"></div>
+
+<script>
+const FEEDS = {
+  'Bleeper bikes': 'https://data.smartdublin.ie/bleeperbike-api/bikes/bleeper_bikes/current/bikes.geojson',
+  'Moby bikes': 'https://data.smartdublin.ie/mobybikes-api/bikes/mobymoby_dublin/current/bikes.geojson',
+  'DublinBikes stations': 'https://data.smartdublin.ie/dublinbikes-api/bikes/dublin_bikes/current/stations.geojson',
+  'Bleeper zones': 'https://bleeper-active.rideatom.com/gbfs/v3_0/en/geofencing_zones?id=2066',
+  'Moby zones': 'https://moby-move.rideatom.com/gbfs/v3_0/en/geofencing_zones?id=2023',
+};
+
+const logEl = document.getElementById('log');
+const start = Date.now();
+function log(text, cls) {
+  const line = document.createElement('div');
+  line.className = cls || '';
+  line.textContent = '[' + ((Date.now() - start) / 1000).toFixed(1) + 's] ' + text;
+  logEl.appendChild(line);
+}
+function copyLog() {
+  navigator.clipboard.writeText(logEl.innerText).then(() => alert('Log copied'), () => alert('Copy failed, please take a screenshot'));
+}
+
+// Catch every JavaScript error
+window.addEventListener('error', (e) => log('JS ERROR: ' + e.message + ' at ' + e.filename + ':' + e.lineno, 'err'));
+window.addEventListener('unhandledrejection', (e) => log('PROMISE ERROR: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason), 'err'));
+
+async function testFeed(name, url) {
+  const t0 = Date.now();
+  try {
+    const response = await fetch(url);
+    const headers = 'type=' + response.headers.get('content-type') + ', length=' + response.headers.get('content-length');
+    if (!response.ok) { log(name + ': HTTP ' + response.status + ' ' + response.statusText + ' (' + headers + ')', 'err'); return null; }
+    const text = await response.text();
+    let json;
+    try { json = JSON.parse(text); }
+    catch (e) { log(name + ': JSON PARSE ERROR ' + e.message + ' | first 200 chars: ' + text.slice(0, 200), 'err'); return null; }
+    const features = json.features || (json.data && json.data.geofencing_zones && json.data.geofencing_zones.features) || [];
+    log(name + ': OK, HTTP ' + response.status + ', ' + features.length + ' items, ' + text.length + ' chars, ' + (Date.now() - t0) + ' ms (' + headers + ')', 'ok');
+    return json;
+  } catch (e) {
+    log(name + ': FETCH FAILED after ' + (Date.now() - t0) + ' ms: ' + e.name + ': ' + e.message, 'err');
+    return null;
+  }
+}
+
+async function run() {
+  log('Page: ' + location.href, 'info');
+  log('Device: ' + navigator.userAgent, 'info');
+  log('Screen: ' + screen.width + 'x' + screen.height + ', online: ' + navigator.onLine + ', time: ' + new Date().toString(), 'info');
+  log('fetch available: ' + (typeof fetch) + ', maplibregl loaded: ' + (typeof maplibregl), 'info');
+
+  log('--- Test 1: one feed at a time ---', 'info');
+  const results = {};
+  for (const [name, url] of Object.entries(FEEDS)) results[name] = await testFeed(name, url);
+
+  log('--- Test 2: three bike feeds at the same time (like the map) ---', 'info');
+  await Promise.all(Object.entries(FEEDS).slice(0, 3).map(([name, url]) => testFeed(name + ' (parallel)', url)));
+
+  log('--- Test 3: draw the data on a map ---', 'info');
+  if (typeof maplibregl === 'undefined') { log('MapLibre did not load (unpkg.com blocked?)', 'err'); return; }
+  if (!maplibregl.supported || (maplibregl.supported && !maplibregl.supported())) log('WebGL may not be supported on this device', 'err');
+  try {
+    const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/positron', center: [-6.26, 53.35], zoom: 11 });
+    map.on('error', (e) => log('MAP ERROR: ' + (e.error && e.error.message || e), 'err'));
+    map.on('load', () => {
+      log('Map loaded OK', 'ok');
+      const colors = { 'Bleeper bikes': '#f26b21', 'Moby bikes': '#16a34a', 'DublinBikes stations': '#1d4ed8' };
+      for (const name of Object.keys(colors)) {
+        if (!results[name]) { log(name + ': not drawn (no data)', 'err'); continue; }
+        try {
+          const id = name.replace(/\W/g, '');
+          map.addSource(id, { type: 'geojson', data: results[name] });
+          map.addLayer({ id: id, type: 'circle', source: id, paint: { 'circle-color': colors[name], 'circle-radius': 3 } });
+          log(name + ': drawn OK', 'ok');
+        } catch (e) { log(name + ': DRAW ERROR ' + e.message, 'err'); }
+      }
+      log('--- Done. Please send a screenshot of this page or tap "Copy log" ---', 'info');
+    });
+  } catch (e) { log('MAP CREATE ERROR: ' + e.message, 'err'); }
+}
+</script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" onerror="log('Could not load MapLibre from unpkg.com', 'err')"></script>
+<script>run();</script>
+</body>
+</html>
