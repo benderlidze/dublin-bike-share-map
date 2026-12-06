@@ -70,7 +70,7 @@ function addZones(id, color) {
 
 // 3. Load the data
 async function getJSON(url) {
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: 'no-store' });
   return response.json();
 }
 
