@@ -88,7 +88,7 @@ function addPoints(id, color, size) {
     source: id,
     filter: ['has', 'point_count'],
     layout: {
-      'text-field': id === 'dublinbikes' ? ['get', 'bikes'] : ['get', 'point_count_abbreviated'],
+      'text-field': ['to-string', id === 'dublinbikes' ? ['get', 'bikes'] : ['get', 'point_count_abbreviated']],
       'text-font': ['Noto Sans Bold'],
       'text-size': 12,
       'text-allow-overlap': true,
