@@ -9,7 +9,6 @@
     body { margin: 0; font-family: Menlo, Consolas, monospace; font-size: 12px; background: #111; color: #eee; }
     #top { position: sticky; top: 0; background: #222; padding: 8px; display: flex; gap: 8px; align-items: center; }
     #top b { font-family: Arial, sans-serif; font-size: 14px; flex: 1; }
-    button { font-size: 14px; padding: 6px 12px; }
     #log { padding: 8px; white-space: pre-wrap; word-break: break-all; }
     .ok { color: #4ade80; }
     .err { color: #f87171; font-weight: bold; }
@@ -18,7 +17,7 @@
   </style>
 </head>
 <body>
-  <div id="top"><b>Map diagnostics</b><button onclick="copyLog()">Copy log</button></div>
+  <div id="top"><b>Map diagnostics</b></div>
   <div id="log"></div>
   <div id="map"></div>
 
@@ -38,9 +37,6 @@ function log(text, cls) {
   line.className = cls || '';
   line.textContent = '[' + ((Date.now() - start) / 1000).toFixed(1) + 's] ' + text;
   logEl.appendChild(line);
-}
-function copyLog() {
-  navigator.clipboard.writeText(logEl.innerText).then(() => alert('Log copied'), () => alert('Copy failed, please take a screenshot'));
 }
 
 // Catch every JavaScript error
@@ -72,14 +68,14 @@ async function run() {
   log('Screen: ' + screen.width + 'x' + screen.height + ', online: ' + navigator.onLine + ', time: ' + new Date().toString(), 'info');
   log('fetch available: ' + (typeof fetch) + ', maplibregl loaded: ' + (typeof maplibregl), 'info');
 
-  log('--- Test 1: one feed at a time ---', 'info');
+  log('Test 1: one by one', 'info');
   const results = {};
   for (const [name, url] of Object.entries(FEEDS)) results[name] = await testFeed(name, url);
 
-  log('--- Test 2: three bike feeds at the same time (like the map) ---', 'info');
+  log('Test 2: all at once', 'info');
   await Promise.all(Object.entries(FEEDS).slice(0, 3).map(([name, url]) => testFeed(name + ' (parallel)', url)));
 
-  log('--- Test 3: draw the data on a map ---', 'info');
+  log('Test 3: map', 'info');
   if (typeof maplibregl === 'undefined') { log('MapLibre did not load (unpkg.com blocked?)', 'err'); return; }
   const canvas = document.createElement('canvas');
   const webgl = canvas.getContext('webgl2') ? 'WebGL2' : canvas.getContext('webgl') ? 'WebGL1' : null;
@@ -99,7 +95,6 @@ async function run() {
           log(name + ': drawn OK', 'ok');
         } catch (e) { log(name + ': DRAW ERROR ' + e.message, 'err'); }
       }
-      log('--- Done. Please send a screenshot of this page or tap "Copy log" ---', 'info');
     });
   } catch (e) { log('MAP CREATE ERROR: ' + e.message, 'err'); }
 }
