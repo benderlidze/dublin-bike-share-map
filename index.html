@@ -6,23 +6,27 @@
   <meta name="description" content="Live map of Dublin bike share: Bleeper, Moby and DublinBikes">
   <title>Dublin Bike Share Map</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div id="map"></div>
 
   <div id="panel">
     <b>Bikes</b>
-    <label><input type="checkbox" id="bleeper" checked> <span class="dot bleeper"></span> Bleeper <span class="count" id="bleeper-count"></span></label>
+    <label><input type="checkbox" id="bleeper-p" checked> <span class="dot bleeper-p"></span> Bleeper (p) <span class="count" id="bleeper-p-count"></span></label>
+    <label><input type="checkbox" id="bleeper-e" checked> <span class="dot bleeper-e"></span> Bleeper (e) <span class="count" id="bleeper-e-count"></span></label>
     <label><input type="checkbox" id="moby" checked> <span class="dot moby"></span> Moby <span class="count" id="moby-count"></span></label>
     <label><input type="checkbox" id="dublinbikes" checked> <span class="dot dublinbikes"></span> DublinBikes <span class="count" id="dublinbikes-count"></span></label>
 
     <b>Zones</b>
     <label><input type="checkbox" id="bleeper-zones"> Bleeper zones</label>
     <label><input type="checkbox" id="moby-zones"> Moby zones</label>
+
+    <b>View</b>
+    <label><input type="checkbox" id="clustering"> Clustering</label>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

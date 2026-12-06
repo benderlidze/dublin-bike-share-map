@@ -44,6 +44,7 @@ body {
   font-size: 12px;
 }
 
-.bleeper { background: #f26b21; }
+.bleeper-p { background: #f26b21; }
+.bleeper-e { background: #9a3412; }
 .moby { background: #16a34a; }
 .dublinbikes { background: #1d4ed8; }
