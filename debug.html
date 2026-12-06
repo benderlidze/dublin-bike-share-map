@@ -95,6 +95,16 @@ async function run() {
           log(name + ': drawn OK', 'ok');
         } catch (e) { log(name + ': DRAW ERROR ' + e.message, 'err'); }
       }
+      const zoneColors = { 'Bleeper zones': '#f26b21', 'Moby zones': '#16a34a' };
+      for (const name of Object.keys(zoneColors)) {
+        if (!results[name]) { log(name + ': not drawn (no data)', 'err'); continue; }
+        try {
+          const id = name.replace(/\W/g, '');
+          map.addSource(id, { type: 'geojson', data: results[name].data.geofencing_zones });
+          map.addLayer({ id: id, type: 'fill', source: id, paint: { 'fill-color': zoneColors[name], 'fill-opacity': 0.2 } }, ['Bleeperbikes', 'Mobybikes', 'DublinBikesstations'].find((l) => map.getLayer(l)));
+          log(name + ': drawn OK', 'ok');
+        } catch (e) { log(name + ': DRAW ERROR ' + e.message, 'err'); }
+      }
     });
   } catch (e) { log('MAP CREATE ERROR: ' + e.message, 'err'); }
 }
