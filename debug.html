@@ -81,7 +81,9 @@ async function run() {
 
   log('--- Test 3: draw the data on a map ---', 'info');
   if (typeof maplibregl === 'undefined') { log('MapLibre did not load (unpkg.com blocked?)', 'err'); return; }
-  if (!maplibregl.supported || (maplibregl.supported && !maplibregl.supported())) log('WebGL may not be supported on this device', 'err');
+  const canvas = document.createElement('canvas');
+  const webgl = canvas.getContext('webgl2') ? 'WebGL2' : canvas.getContext('webgl') ? 'WebGL1' : null;
+  log('WebGL: ' + (webgl || 'NOT SUPPORTED'), webgl ? 'ok' : 'err');
   try {
     const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/positron', center: [-6.26, 53.35], zoom: 11 });
     map.on('error', (e) => log('MAP ERROR: ' + (e.error && e.error.message || e), 'err'));
