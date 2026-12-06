@@ -91,7 +91,6 @@ async function loadBikes() {
     loadOne('moby', MOBY_BIKES),
     loadOne('dublinbikes', DUBLINBIKES_STATIONS),
   ]);
-  document.getElementById('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
 }
 
 async function loadZones(id, url) {
