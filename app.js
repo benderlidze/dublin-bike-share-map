@@ -38,6 +38,7 @@ map.addControl(new maplibregl.NavigationControl(), 'top-left');
 map.on('load', () => {
   addZones('bleeper-zones', BLEEPER_P_COLOR);
   addZones('moby-zones', MOBY_COLOR);
+  addAreas();
   addPoints('dublinbikes', DUBLINBIKES_COLOR, 8);
   addPoints('moby', MOBY_COLOR, 5);
   addPoints('bleeper-p', BLEEPER_P_COLOR, 5);
@@ -56,6 +57,7 @@ function addPoints(id, color, size) {
     data: { type: 'FeatureCollection', features: [] },
     cluster: false, // turned on by the Clustering checkbox
     clusterRadius: 50,
+    clusterMaxZoom: 14, // from zoom 15 every bike is shown on its own
     // DublinBikes clusters add up the bikes available at their stations
     clusterProperties: id === 'dublinbikes' ? { bikes: ['+', ['get', 'num_bikes_available']] } : {},
   });
@@ -125,6 +127,104 @@ function addZones(id, color) {
       'fill-outline-color': ['case', ['get', 'allowed'], color, RED],
     },
   });
+}
+
+// Dublin areas (Dublin_Areas from Bleeper): hover an area to count the bikes inside it
+const AREAS_URL = 'Dublin_Areas.geojson';
+let areas = []; // [{ name, polys }], same order as the features (used as their ids)
+let hoveredArea = null;
+
+async function addAreas() {
+  map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, generateId: true });
+  map.addLayer({
+    id: 'areas',
+    type: 'fill',
+    source: 'areas',
+    paint: {
+      'fill-color': '#00897b',
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.15, 0.02],
+    },
+  });
+  map.addLayer({
+    id: 'areas-line',
+    type: 'line',
+    source: 'areas',
+    paint: {
+      'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#00897b', '#1f2a30'],
+      'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 1.5],
+      'line-opacity': 0.8,
+    },
+  });
+
+  const tip = document.createElement('div');
+  tip.id = 'area-tooltip';
+  document.body.appendChild(tip);
+
+  map.on('mousemove', 'areas', (e) => {
+    const id = e.features[0].id;
+    if (id !== hoveredArea) {
+      if (hoveredArea !== null) map.setFeatureState({ source: 'areas', id: hoveredArea }, { hover: false });
+      hoveredArea = id;
+      map.setFeatureState({ source: 'areas', id: id }, { hover: true });
+    }
+    tip.innerHTML = areaTooltip(areas[id]);
+    tip.style.display = 'block';
+    moveTooltip(tip, e.originalEvent);
+  });
+  map.on('mouseleave', 'areas', () => {
+    if (hoveredArea !== null) map.setFeatureState({ source: 'areas', id: hoveredArea }, { hover: false });
+    hoveredArea = null;
+    tip.style.display = 'none';
+  });
+
+  const geojson = await getJSON(AREAS_URL);
+  // Keep each area's rings for the point-in-area test: polygons -> [outer ring, ...holes] -> [lng, lat]
+  areas = geojson.features.map((f) => ({
+    name: f.properties.name,
+    polys: f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [f.geometry.coordinates],
+  }));
+  map.getSource('areas').setData(geojson);
+}
+
+function moveTooltip(tip, ev) {
+  let x = ev.clientX + 16, y = ev.clientY + 16;
+  if (x + tip.offsetWidth > window.innerWidth - 8) x = ev.clientX - tip.offsetWidth - 16;
+  if (y + tip.offsetHeight > window.innerHeight - 8) y = ev.clientY - tip.offsetHeight - 16;
+  tip.style.left = x + 'px';
+  tip.style.top = y + 'px';
+}
+
+function pointInRing(lng, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInArea(lng, lat, area) {
+  return area.polys.some((rings) => pointInRing(lng, lat, rings[0]) && !rings.slice(1).some((hole) => pointInRing(lng, lat, hole)));
+}
+
+// Counts only the services that are ticked in the panel
+function areaTooltip(area) {
+  if (!area) return '';
+  let html = `<b>${area.name}</b>`;
+  let total = 0;
+  for (const id of ['bleeper-p', 'bleeper-e', 'moby', 'dublinbikes']) {
+    if (!document.getElementById(id).checked) continue;
+    const inside = (latest[id] || []).filter((f) => pointInArea(...f.geometry.coordinates, area));
+    if (id === 'dublinbikes') {
+      const bikes = inside.reduce((sum, f) => sum + (f.properties.num_bikes_available || 0), 0);
+      html += `<div><span class="dot dublinbikes"></span> DublinBikes: <b>${bikes}</b> bikes at ${inside.length} stations</div>`;
+      total += bikes;
+    } else {
+      html += `<div><span class="dot ${id}"></span> ${NAMES[id]}: <b>${inside.length}</b></div>`;
+      total += inside.length;
+    }
+  }
+  return html + `<div class="total">Total bikes: <b>${total}</b></div>`;
 }
 
 // 3. Load the data
@@ -201,6 +301,7 @@ function addVehicleClusters() {
     data: { type: 'FeatureCollection', features: [] },
     cluster: true,
     clusterRadius: 50,
+    clusterMaxZoom: 14, // from zoom 15 every bike is shown on its own
     clusterProperties: { 'bleeper-p': countOf('bleeper-p'), 'bleeper-e': countOf('bleeper-e'), moby: countOf('moby') },
   });
   // Single bikes outside clusters (the clusters themselves are drawn as rings by updateRings)
@@ -321,6 +422,10 @@ document.querySelectorAll('#panel input').forEach((checkbox) => {
       return;
     }
 
+    if (id === 'areas') {
+      map.setLayoutProperty('areas-line', 'visibility', visibility);
+      if (!checkbox.checked) document.getElementById('area-tooltip').style.display = 'none';
+    }
     map.setLayoutProperty(id, 'visibility', visibility);
     // Zones are big files, so load them only the first time they are turned on
     if (checkbox.checked && id === 'bleeper-zones' && !zonesLoaded[id]) loadZones(id, BLEEPER_ZONES);
