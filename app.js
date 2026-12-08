@@ -17,6 +17,12 @@ const RED = '#dc2626';
 const NAMES = { 'bleeper-p': 'Bleeper (p)', 'bleeper-e': 'Bleeper (e)', moby: 'Moby', dublinbikes: 'DublinBikes' };
 const POINT_LAYERS = ['dublinbikes', 'moby', 'bleeper-p', 'bleeper-e'];
 
+// With clustering on, these three go into one shared cluster: a ring shows the share of each one
+const VEHICLES = ['bleeper-p', 'bleeper-e', 'moby'];
+const VEHICLE_COLORS = { 'bleeper-p': BLEEPER_P_COLOR, 'bleeper-e': BLEEPER_E_COLOR, moby: MOBY_COLOR };
+const latest = {}; // last loaded features of each layer
+let clustering = false;
+
 const zonesLoaded = {}; // remembers which zones are already downloaded
 
 // 1. Create the map
@@ -36,6 +42,7 @@ map.on('load', () => {
   addPoints('moby', MOBY_COLOR, 5);
   addPoints('bleeper-p', BLEEPER_P_COLOR, 5);
   addPoints('bleeper-e', BLEEPER_E_COLOR, 5);
+  addVehicleClusters();
 
   loadBikes();
   setInterval(loadBikes, 60 * 1000);
@@ -137,9 +144,11 @@ async function loadOne(url, layers) {
       const data = await getJSON(url);
       for (const [id, keep] of Object.entries(layers)) {
         const features = data.features.filter(keep);
+        latest[id] = features;
         map.getSource(id).setData({ type: 'FeatureCollection', features: features });
         document.getElementById(id + '-count').textContent = features.length;
       }
+      if (Object.keys(layers).some((id) => VEHICLES.includes(id))) updateVehicles();
       return;
     } catch (error) {
       console.error('Could not load ' + url + ', attempt ' + attempt, error);
@@ -172,10 +181,109 @@ async function loadZones(id, url) {
 }
 
 // 4. Clustering on/off
+// DublinBikes clusters on its own. Bleeper (p), Bleeper (e) and Moby share one cluster with a ring.
 function setClustering(on) {
-  for (const id of POINT_LAYERS) {
-    map.getSource(id).setClusterOptions({ cluster: on });
+  clustering = on;
+  map.getSource('dublinbikes').setClusterOptions({ cluster: on });
+  for (const id of VEHICLES) {
+    const visible = !on && document.getElementById(id).checked;
+    for (const layer of [id, id + '-clusters', id + '-count']) map.setLayoutProperty(layer, 'visibility', visible ? 'visible' : 'none');
   }
+  map.setLayoutProperty('vehicles', 'visibility', on ? 'visible' : 'none');
+  updateRings();
+}
+
+// Shared source of the three services. Each cluster counts how many of each service it has.
+function addVehicleClusters() {
+  const countOf = (id) => ['+', ['case', ['==', ['get', 'service'], id], 1, 0]];
+  map.addSource('vehicles', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+    cluster: true,
+    clusterRadius: 50,
+    clusterProperties: { 'bleeper-p': countOf('bleeper-p'), 'bleeper-e': countOf('bleeper-e'), moby: countOf('moby') },
+  });
+  // Single bikes outside clusters (the clusters themselves are drawn as rings by updateRings)
+  map.addLayer({
+    id: 'vehicles',
+    type: 'circle',
+    source: 'vehicles',
+    filter: ['!', ['has', 'point_count']],
+    layout: { visibility: 'none' },
+    paint: {
+      'circle-color': ['match', ['get', 'service'], 'bleeper-p', BLEEPER_P_COLOR, 'bleeper-e', BLEEPER_E_COLOR, MOBY_COLOR],
+      'circle-radius': 5,
+      'circle-stroke-color': 'white',
+      'circle-stroke-width': 1,
+    },
+  });
+  map.on('click', 'vehicles', (e) => showPopup(e.features[0].properties.service, e));
+  map.on('mouseenter', 'vehicles', () => (map.getCanvas().style.cursor = 'pointer'));
+  map.on('mouseleave', 'vehicles', () => (map.getCanvas().style.cursor = ''));
+  map.on('render', updateRings);
+}
+
+// Put the ticked services into the shared source
+function updateVehicles() {
+  const features = [];
+  for (const id of VEHICLES) {
+    if (!document.getElementById(id).checked) continue;
+    for (const f of latest[id] || []) features.push({ ...f, properties: { ...f.properties, service: id } });
+  }
+  map.getSource('vehicles').setData({ type: 'FeatureCollection', features: features });
+}
+
+// Cluster rings are HTML markers: number in the middle, ring split by the share of each service
+let rings = {}; // markers on screen, by cluster id
+function updateRings() {
+  const next = {};
+  if (clustering && map.getSource('vehicles') && map.isSourceLoaded('vehicles')) {
+    for (const f of map.querySourceFeatures('vehicles')) {
+      const p = f.properties;
+      if (!p.cluster) continue;
+      // after a data refresh the same cluster id can mean another cluster, so the key includes place and counts
+      const key = [p.cluster_id, ...f.geometry.coordinates, ...VEHICLES.map((id) => p[id])].join('|');
+      if (!next[key]) next[key] = rings[key] || ringMarker(f);
+    }
+  }
+  for (const id in rings) if (!next[id]) rings[id].remove();
+  for (const id in next) if (!rings[id]) next[id].addTo(map);
+  rings = next;
+}
+
+function ringMarker(cluster) {
+  const p = cluster.properties;
+  const total = p.point_count;
+  const size = total >= 100 ? 52 : total >= 10 ? 44 : 36;
+  const r = size / 2, inner = r - 6;
+  let angle = 0, arcs = '';
+  for (const id of VEHICLES) {
+    const share = p[id] / total;
+    if (!share) continue;
+    arcs += share === 1
+      ? `<circle cx="${r}" cy="${r}" r="${r - 3}" fill="none" stroke="${VEHICLE_COLORS[id]}" stroke-width="6"/>`
+      : arc(r, r - 3, angle, angle + share * 2 * Math.PI, VEHICLE_COLORS[id]);
+    angle += share * 2 * Math.PI;
+  }
+  const el = document.createElement('div');
+  el.className = 'ring';
+  el.title = VEHICLES.filter((id) => p[id]).map((id) => `${NAMES[id]}: ${p[id]} (${Math.round((p[id] / total) * 100)}%)`).join('\n');
+  el.innerHTML = `<svg width="${size}" height="${size}">
+    <circle cx="${r}" cy="${r}" r="${inner}" fill="white"/>${arcs}
+    <text x="${r}" y="${r}" dominant-baseline="central" text-anchor="middle">${total}</text></svg>`;
+  el.addEventListener('click', async () => {
+    const zoom = await map.getSource('vehicles').getClusterExpansionZoom(p.cluster_id);
+    map.easeTo({ center: cluster.geometry.coordinates, zoom: zoom });
+  });
+  return new maplibregl.Marker({ element: el }).setLngLat(cluster.geometry.coordinates);
+}
+
+// One coloured piece of the ring, from angle a0 to a1 (radians, starting at the top)
+function arc(c, radius, a0, a1, color) {
+  const x0 = c + radius * Math.sin(a0), y0 = c - radius * Math.cos(a0);
+  const x1 = c + radius * Math.sin(a1), y1 = c - radius * Math.cos(a1);
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  return `<path d="M ${x0} ${y0} A ${radius} ${radius} 0 ${large} 1 ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="6"/>`;
 }
 
 async function zoomIntoCluster(id, e) {
@@ -204,6 +312,9 @@ document.querySelectorAll('#panel input').forEach((checkbox) => {
     const visibility = checkbox.checked ? 'visible' : 'none';
 
     if (id === 'clustering') return setClustering(checkbox.checked);
+
+    if (VEHICLES.includes(id)) updateVehicles();
+    if (VEHICLES.includes(id) && clustering) return; // shown inside the shared clusters
 
     if (POINT_LAYERS.includes(id)) {
       for (const layer of [id, id + '-clusters', id + '-count']) map.setLayoutProperty(layer, 'visibility', visibility);
